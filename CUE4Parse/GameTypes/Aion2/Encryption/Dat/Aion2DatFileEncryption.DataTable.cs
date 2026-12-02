@@ -30,7 +30,7 @@ public sealed partial class Aion2DatFileEncryption
         return header.EncryptionType switch
         {
             EEncryptionType.CompressedAES => DecryptCompressedDataTable(Ar, header, key),
-            EEncryptionType.XorAES => DecryptStreamDataTable(Ar, header, key),
+            EEncryptionType.XorAES or EEncryptionType.XorAESVersioned => DecryptStreamDataTable(Ar, header, key),
             _ => throw new ParserException($"Unsupported AION2 data table encryption type '{header.EncryptionType}'"),
         };
     }
@@ -68,7 +68,8 @@ public sealed partial class Aion2DatFileEncryption
     private static byte[] DecryptCompressedDataTable(GenericBufferReader Ar, FDataTableHeader header, FAesKey key)
     {
         if (header.AlignedSize <= 0 || header.AlignedSize > Ar.Length - Ar.Position ||
-            header.PackedSize <= 0 || header.PackedSize > header.AlignedSize - 0x20 || header.RawSize <= 0)
+            header.PackedSize <= 0 || header.PackedSize > header.AlignedSize - 0x20 || header.RawSize <= 0 ||
+            header.PayloadOffset is not (0x20 or 0x30))
             throw new ParserException("Invalid AION2 data table payload sizes");
 
         var encryptedMemory = Ar.ReadMemory(header.AlignedSize);
@@ -77,7 +78,7 @@ public sealed partial class Aion2DatFileEncryption
 
         var decrypted = encrypted.Decrypt(key);
         var output = new byte[header.RawSize];
-        var written = LZ4Codec.Decode(decrypted.AsSpan(0x20, header.PackedSize), output);
+        var written = LZ4Codec.Decode(decrypted.AsSpan(header.PayloadOffset, header.PackedSize), output);
         if (written != output.Length)
             throw new ParserException($"AION2 data table LZ4 decode failed ({written}/{output.Length})");
 
@@ -109,6 +110,8 @@ public sealed partial class Aion2DatFileEncryption
         public readonly int PackedSize;
         public readonly int AlignedSize;
         public readonly int RawSize;
+
+        public int PayloadOffset => AlignedSize - (int) (((long) PackedSize + 15) / 16 * 16);
 
         public FDataTableHeader(GenericBufferReader Ar, ulong seed)
         {
@@ -153,8 +156,17 @@ public sealed partial class Aion2DatFileEncryption
                 }
 
                 FAion2DatFileArchive.DecryptData(encodedPrefix, DeriveHeaderKey(seed, EHeaderType.StreamDataTable));
-                OutputSize = BinaryPrimitives.ReadInt32LittleEndian(encodedPrefix);
-                EncryptionType = (EEncryptionType) BinaryPrimitives.ReadInt32LittleEndian(encodedPrefix.AsSpan(4));
+                var first = BinaryPrimitives.ReadInt32LittleEndian(encodedPrefix);
+                var second = BinaryPrimitives.ReadInt32LittleEndian(encodedPrefix.AsSpan(4));
+                // 2.0.14 stream types 3 and 4 use [EncryptionType, OutputSize].
+                if ((first == (int) EEncryptionType.XorAES || first == (int) EEncryptionType.XorAESVersioned) && second == Ar.Length - Ar.Position)
+                {
+                    EncryptionType = (EEncryptionType) first;
+                    OutputSize = second;
+                    return;
+                }
+                OutputSize = first;
+                EncryptionType = (EEncryptionType) second;
                 return;
             }
 

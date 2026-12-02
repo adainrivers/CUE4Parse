@@ -111,6 +111,7 @@ public sealed partial class Aion2DatFileEncryption
     private enum EEncryptionType : int
     {
         CompressedAES = 2,
-        XorAES = 3
+        XorAES = 3,
+        XorAESVersioned = 4
     }
 }

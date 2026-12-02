@@ -40,7 +40,7 @@ public class FAion2DataTableFile : FAion2DataFile
             data = Aion2DatFileEncryption.DecryptDataTable(data, file.Path);
         }
 
-        return data;
+        return FAion2TableBlockContainer.Expand(data);
     }
 
     public static string GetRowStructName(string tableName)
@@ -89,7 +89,7 @@ public class FAion2DataTableFile : FAion2DataFile
     /// <summary>Reads only the first row as <paramref name="structName"/> (usmap repair: prefix check while inferring a new layout).</summary>
     public static FPropertyTagType? ReadFirstRow(byte[] data, string structName, TypeMappings mappings, VersionContainer versions)
     {
-        using var Ar = new FAion2DatFileArchive(data, versions);
+        using var Ar = new FAion2DatFileArchive(FAion2TableBlockContainer.Expand(data), versions);
         Ar.Read<int>();
         Ar.ReadFString();
         if (Ar.Read<int>() <= 0) return null;
@@ -98,7 +98,7 @@ public class FAion2DataTableFile : FAion2DataFile
 
     private void Read(byte[] data, string tableName, TypeMappings mappings, VersionContainer versions)
     {
-        using var Ar = new FAion2DatFileArchive(data, versions);
+        using var Ar = new FAion2DatFileArchive(FAion2TableBlockContainer.Expand(data), versions);
         Version = Ar.Read<int>();
         Ids = Ar.ReadFString().Split(",");
 
