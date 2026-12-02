@@ -1,0 +1,22 @@
+using CUE4Parse.Encryption.Aes;
+using CUE4Parse.GameTypes.Aion2.Objects;
+
+namespace CUE4Parse.GameTypes.Aion2.Encryption.Aes;
+
+internal static class Aion2L10NBuild27056241
+{
+    internal static readonly ulong PermutationRoot =
+        Aion2DatFileEncryption.GetHeaderPermutationRoot(FAion2KeyManifestFile.GetVersionContext("2.0.14"));
+
+    internal static readonly IReadOnlyDictionary<string, FAesKey> Keys = new Dictionary<string, FAesKey>
+    {
+        ["en-US"] = new("C65664F4E6E6B373024A02F700FF232AAF6AB839B0FC988E30345D0A8A34369D"),
+        ["de-DE"] = new("B042B281E102AF343FEE657D9FB1B0ED4665C200A0E03458A933F6459032C142"),
+        ["fr-FR"] = new("C07AA64EBCB24CBFDB727FC6181945B28035A08EAE047DFDF4F9DA9372790944"),
+        ["es-ES"] = new("D39EBBAB746DE466085C859D2544A465DB261EE17CDEB0C5188DE7BAF8022C10"),
+        ["pt-BR"] = new("A4BAB1B7D201E7E1D1276DEFEFBE592D7B72852CC0E1CC1276594704EFF0F4EB"),
+        ["ru-RU"] = new("A0AF58E9377B7DD8242EED240996A2C6F2661087D78E03C99BD563D5B8664D8E"),
+        ["ko-KR"] = new("D4CF05724A2E1ED3B9C91C8077CE8A2A348238FA66E6BD952EA73823D1E18F67"),
+        ["ja-JP"] = new("9570539D2DA88E0726C5A9DB855F2F584500FFCC93F7BD78C98625769C47627B"),
+    };
+}

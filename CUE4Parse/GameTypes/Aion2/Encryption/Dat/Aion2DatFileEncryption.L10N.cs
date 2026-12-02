@@ -12,6 +12,7 @@ public sealed partial class Aion2DatFileEncryption
 {
     private static readonly (IReadOnlyDictionary<string, FAesKey> Keys, ulong PermutationRoot)[] L10NBuilds =
     [
+        (Aion2L10NBuild27056241.Keys, Aion2L10NBuild27056241.PermutationRoot),
         (Aion2L10NBuild26909920.Keys, Aion2L10NBuild26909920.PermutationRoot),
         (Aion2L10NBuild26728906.Keys, Aion2L10NBuild26728906.PermutationRoot)
     ];
@@ -65,7 +66,7 @@ public sealed partial class Aion2DatFileEncryption
 
         var decrypted = encrypted.Decrypt(key);
         var output = new byte[header.RawSize];
-        var written = LZ4Codec.Decode(decrypted.AsSpan(0x20, header.PackedSize), output);
+        var written = LZ4Codec.Decode(decrypted.AsSpan(header.PayloadOffset, header.PackedSize), output);
         return written == output.Length ? output : null;
     }
 
@@ -85,9 +86,13 @@ public sealed partial class Aion2DatFileEncryption
         public readonly int AlignedSize;
         public readonly int RawSize;
 
+        // 2.0.14 adds a third prefix block before the compressed payload.
+        public int PayloadOffset => AlignedSize - (int) (((long) PackedSize + 15) / 16 * 16);
+
         public bool HasValidSizes(long remaining) =>
             AlignedSize > 0 && AlignedSize <= remaining && AlignedSize % 16 == 0 &&
             PackedSize > 0 && PackedSize <= AlignedSize - 0x20 &&
+            PayloadOffset is 0x20 or 0x30 &&
             RawSize > 0 && RawSize <= 255L * PackedSize;
 
         public FL10NHeader(GenericBufferReader Ar, ulong seed, ulong keyRoot, ulong? permutationRoot)
