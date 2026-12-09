@@ -68,9 +68,10 @@ public sealed partial class Aion2DatFileEncryption
     private static byte[] DecryptCompressedDataTable(GenericBufferReader Ar, FDataTableHeader header, FAesKey key)
     {
         if (header.AlignedSize <= 0 || header.AlignedSize > Ar.Length - Ar.Position ||
-            header.PackedSize <= 0 || header.PackedSize > header.AlignedSize - 0x20 || header.RawSize <= 0 ||
-            header.PayloadOffset is not (0x20 or 0x30))
-            throw new ParserException("Invalid AION2 data table payload sizes");
+            header.PackedSize <= 0 || header.PackedSize > header.AlignedSize - 0x10 || header.RawSize <= 0 ||
+            header.PayloadOffset is not (0x10 or 0x20 or 0x30))
+            throw new ParserException($"Invalid AION2 data table payload sizes: raw={header.RawSize}, packed={header.PackedSize}, " +
+                $"aligned={header.AlignedSize}, prefix={header.PayloadOffset}, remaining={Ar.Length - Ar.Position}");
 
         var encryptedMemory = Ar.ReadMemory(header.AlignedSize);
         if (!MemoryMarshal.TryGetArray(encryptedMemory, out ArraySegment<byte> encrypted))

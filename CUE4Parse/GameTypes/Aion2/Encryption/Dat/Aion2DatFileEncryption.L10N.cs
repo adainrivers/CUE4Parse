@@ -51,7 +51,8 @@ public sealed partial class Aion2DatFileEncryption
         if (header.EncryptionType != EEncryptionType.CompressedAES)
             throw new ParserException($"Unsupported AION2 L10N encryption type '{header.EncryptionType}'");
         if (!header.HasValidSizes(Ar.Length - Ar.Position))
-            throw new ParserException("Invalid AION2 L10N payload sizes");
+            throw new ParserException($"Invalid AION2 L10N payload sizes: raw={header.RawSize}, packed={header.PackedSize}, " +
+                $"aligned={header.AlignedSize}, prefix={header.PayloadOffset}, remaining={Ar.Length - Ar.Position}");
         if (!AesKeys.TryGetValue(seed, out var key))
             throw new ParserException("AION2 L10N encryption key not found in manifest");
 
@@ -86,13 +87,13 @@ public sealed partial class Aion2DatFileEncryption
         public readonly int AlignedSize;
         public readonly int RawSize;
 
-        // 2.0.14 adds a third prefix block before the compressed payload.
+        // Observed prefixes: 2.0.15 uses one block, earlier builds use two or three.
         public int PayloadOffset => AlignedSize - (int) (((long) PackedSize + 15) / 16 * 16);
 
         public bool HasValidSizes(long remaining) =>
             AlignedSize > 0 && AlignedSize <= remaining && AlignedSize % 16 == 0 &&
-            PackedSize > 0 && PackedSize <= AlignedSize - 0x20 &&
-            PayloadOffset is 0x20 or 0x30 &&
+            PackedSize > 0 && PackedSize <= AlignedSize - 0x10 &&
+            PayloadOffset is 0x10 or 0x20 or 0x30 &&
             RawSize > 0 && RawSize <= 255L * PackedSize;
 
         public FL10NHeader(GenericBufferReader Ar, ulong seed, ulong keyRoot, ulong? permutationRoot)
