@@ -440,6 +440,7 @@ public class FScriptStruct
             "TtScalableShadowBool" when Ar.Game is GAME_LEGOBatmanLegacyoftheDarkKnight => new FStructFallback(Ar, structName, new FRawHeader([(0, 1)])),
 
             "ItemStack" when Ar.Game is GAME_Fatekeeper => new FFixedSizeStruct(Ar, 158),
+            "InventoryItem" when Ar.Game is GAME_Satisfactory => type == ReadType.ZERO ? new FStructFallback() : new CUE4Parse.GameTypes.Satisfactory.Objects.FInventoryItem(Ar),
 
             // Orcs Must Die Deathtrap
             "RDialogueFactValue" => new FFixedSizeStruct(Ar, 13),
