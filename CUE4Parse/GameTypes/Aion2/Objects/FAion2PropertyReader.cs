@@ -2,6 +2,7 @@ using CUE4Parse.MappingsProvider;
 using CUE4Parse.UE4.Assets.Objects;
 using CUE4Parse.UE4.Assets.Objects.Properties;
 using CUE4Parse.UE4.Exceptions;
+using CUE4Parse.UE4.Objects.Core.Misc;
 using CUE4Parse.UE4.Objects.UObject;
 
 namespace CUE4Parse.GameTypes.Aion2.Objects;
@@ -106,6 +107,9 @@ public static class FAion2PropertyReader
         {
             if (structName == null)
                 throw new ParserException("Struct name is missing");
+            // DateTime is serialized natively. Its reflected field list is empty.
+            if (structName == "DateTime")
+                return new FScriptStruct(Ar.Read<FDateTime>());
             if (!mappings.Types.TryGetValue(structName, out var propMappings))
                 throw new ParserException(Ar, $"No property mappings found for struct {structName}");
 
