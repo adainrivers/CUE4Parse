@@ -18,7 +18,7 @@ public class FAion2MapDataFile : FAion2DataFile
 
         using var Ar = new FAion2DatFileArchive(data, provider.Versions);
         Version = 0;
-        Ids = Ar.ReadFString().Split(",");
+        Ids = file.NameWithoutExtension is "MapData" ? Ar.ReadMapDataIds() : Ar.ReadFString().Split(",");
 
         var mappings = (provider.MappingsContainer?.MappingsForGame)
             ?? throw new ParserException("Mapping is missing, cannot deserialize");

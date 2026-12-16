@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using CUE4Parse.UE4.Assets.Readers;
 using CUE4Parse.UE4.Exceptions;
@@ -52,6 +53,24 @@ public sealed class FAion2DatFileArchive(byte[] data, VersionContainer versions)
     }
 
     public string ReadUnencryptedFString() => base.ReadFString();
+
+    private bool _legacyMapLayout;
+
+    public string[] ReadMapDataIds()
+    {
+        // Global 2.0.16 still ships maps with the complete 2.0.15 schema.
+        // Match the ordered header, never a path, field count or failed parse.
+        var header = ReadFString();
+        _legacyMapLayout = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(header))) ==
+            "A47B39608687137761D304FBCAF4EDC0BC7461A1DC4263604ECBAF0E495E9DB4";
+        return header.Split(',');
+    }
+
+    public bool OmitsMapField(string structName, string fieldName) =>
+        _legacyMapLayout && (structName, fieldName) is
+            ("MapData_SpawnInfo", "DynamicTerrainDataLayer") or
+            ("MapData_Springboard", "bHideByDefault") or
+            ("Waypoints_SplinePoint", "DelayTime");
 
     public string ReadL10NString() => ReadAion2String(_xorKeyShort);
     public override string ReadFString() => ReadAion2String();

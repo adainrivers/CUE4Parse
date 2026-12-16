@@ -120,6 +120,7 @@ public static class FAion2PropertyReader
             foreach (var index in Enumerable.Range(0, propCount))
             {
                 propMappings.TryGetValue(index, out var info);
+                if (Ar.OmitsMapField(structName, info.Name)) continue;
 
                 var tag = new FPropertyTag()
                 {
