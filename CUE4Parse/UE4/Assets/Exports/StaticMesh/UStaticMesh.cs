@@ -245,8 +245,13 @@ public class UStaticMesh : UObject
                         Ar.SkipBulkArrayData();
                         break;
                     case GAME_ArenaBreakoutMobile:
+                    case GAME_DeltaForceMobile:
                     case GAME_ValorantSource:
                         Ar.SkipMultipleBulkArrayData(2);
+                        break;
+                    case GAME_PUBGNewState:
+                        Ar.SkipMultipleBulkArrayData(2);
+                        Ar.Position += 4;
                         break;
                     default:
                         Ar.SkipFixedArray(12); // Vertices

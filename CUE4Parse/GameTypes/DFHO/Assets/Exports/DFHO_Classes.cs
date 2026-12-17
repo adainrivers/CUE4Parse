@@ -1,3 +1,4 @@
+using CUE4Parse.UE4.Assets.Exports.Engine;
 using CUE4Parse.UE4.Assets.Exports.Material;
 using CUE4Parse.UE4.Assets.Exports.StaticMesh;
 using CUE4Parse.UE4.Assets.Exports.Texture;
@@ -10,6 +11,5 @@ public class UStaticLabelMesh : UStaticMesh;
 public class USMBlueprintGeneratedClass : UBlueprintGeneratedClass;
 public class USMNodeBlueprintGeneratedClass : UBlueprintGeneratedClass;
 public class UMultiBodyStaticMesh : UStaticMesh;
-// UI sprite atlases (UIAtlas/*/BakedTexture/*) — a plain Texture2D subclass; the Paper2D
-// BakedSprites (map legend / marker icons) reference it as their BakedSourceTexture.
+public class UDataTableDeltaReadOnlyTable : UDataTable;
 public class UTexture2DSpriteAtlas : UTexture2D;

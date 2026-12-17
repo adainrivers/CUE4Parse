@@ -14,6 +14,7 @@
     <PackageReference Include="GenericReader" />
     <PackageReference Include="Infrablack.UE4Config" />
     <PackageReference Include="LZMA-SDK" />
+    <PackageReference Include="Microsoft.Bcl.Memory" />
     <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="OffiUtils" />
     <PackageReference Include="OodleSharp" />
@@ -34,6 +35,8 @@
     <EmbeddedResource Include="Resources\ACE7Key.bin" />
     <None Remove="Resources\PUBGNameHashMap.json" />
     <EmbeddedResource Include="Resources\PUBGNameHashMap.json" />
+    <None Remove="Resources\PUBGNewStateNameHashMap.json" />
+    <EmbeddedResource Include="Resources\PUBGNewStateNameHashMap.json" />
     <None Remove="Resources\BL4SoundTagsMap.json" />
     <EmbeddedResource Include="Resources\BL4SoundTagsMap.json" />
     <None Remove="Resources\ProSpiDecryptor.dll" />

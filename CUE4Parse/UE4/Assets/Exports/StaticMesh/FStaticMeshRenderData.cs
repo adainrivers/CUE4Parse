@@ -75,7 +75,7 @@ public class FStaticMeshRenderData
         {
             NaniteResources = new FNaniteResources(Ar);
 
-            if (Ar.Game >= GAME_UE5_5)
+            if (Ar.Game is >= GAME_UE5_5 or GAME_SilverPalace)
             {
                 var bHasRayTracingProxy = Ar.ReadBoolean();
                 if (bHasRayTracingProxy)
@@ -164,7 +164,7 @@ public class FStaticMeshRenderData
             }
         }
 
-        if (Ar.Game < GAME_UE4_14)
+        if (Ar.Game < GAME_UE4_14 || Ar.Game is GAME_DeltaForceMobile)
             _ = Ar.ReadBoolean();
 
         if (FRenderingObjectVersion.Get(Ar) < FRenderingObjectVersion.Type.TextureStreamingMeshUVChannelData)

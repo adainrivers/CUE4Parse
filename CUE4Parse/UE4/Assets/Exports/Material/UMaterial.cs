@@ -63,7 +63,10 @@ public class UMaterial : UMaterialInterface
                 var saved = Ar.Position;
                 try
                 {
-                    DeserializeInlineShaderMaps(Ar);
+                    if (Ar.Game is GAME_PUBGNewState)
+                        Ar.Position += 4;
+
+                    DeserializeInlineShaderMaps(Ar, validPos);
                     if (!Ar.IsFilterEditorOnly)
                     {
                         bool bLocalSavedCachedExpressionData_DEPRECATED = false;
@@ -169,6 +172,7 @@ public class UMaterial : UMaterialInterface
             if (check && weight > opWeight)
             {
                 parameters.Opacity = tex;
+                parameters.OpacityFromAlpha = false;
                 opWeight = weight;
             }
         }

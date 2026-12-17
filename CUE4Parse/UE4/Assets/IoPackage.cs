@@ -39,7 +39,10 @@ public sealed class IoPackage : AbstractUePackage
     public readonly ulong[]? ImportedPublicExportHashes;
     public readonly FPackageObjectIndex[] ImportMap;
     public readonly FExportMapEntry[] ExportMap;
-    public readonly FBulkDataMapEntry[] BulkDataMap;
+    public readonly FPackageObjectIndex[] CellImportMap;
+    public readonly FCellExportMapEntry[] CellExportMap;
+    public readonly bool bHasInlineBulkDataSection;
+    public readonly FZenBulkDataLookupTableEntry[] BulkDataLookupTable;
     public readonly Lazy<IoPackage?[]> ImportedPackages;
     public readonly Lazy<IPackage?[][]> ImportedPackagesAllVersions;
 
@@ -132,7 +135,10 @@ public sealed class IoPackage : AbstractUePackage
         NameMap = baseRealm.NameMap;
         ImportMap = baseRealm.ImportMap;
         ExportMap = baseRealm.ExportMap;
-        BulkDataMap = baseRealm.BulkDataMap;
+        CellImportMap = baseRealm.CellImportMap;
+        CellExportMap = baseRealm.CellExportMap;
+        bHasInlineBulkDataSection = baseRealm.bHasInlineBulkDataSection;
+        BulkDataLookupTable = baseRealm.BulkDataLookupTable;
         ImportedPublicExportHashes = baseRealm.ImportedPublicExportHashes;
         ImportedPackages = baseRealm.ImportedPackages;
         ImportedPackagesAllVersions = baseRealm.ImportedPackagesAllVersions;
@@ -198,7 +204,6 @@ public sealed class IoPackage : AbstractUePackage
                 PackageFlags = summary.PackageFlags,
                 TotalHeaderSize = summary.GraphDataOffset + (int) summary.HeaderSize,
                 NameOffset = (int) uassetAr.Position,
-                ExportCount = (summary.ExportBundleEntriesOffset - summary.ExportMapOffset) / FExportMapEntry.Size,
                 ExportOffset = summary.ExportMapOffset,
                 ImportCount = (summary.ExportMapOffset - summary.ImportMapOffset) / FPackageObjectIndex.Size,
                 ImportOffset = summary.ImportMapOffset,
@@ -208,6 +213,7 @@ public sealed class IoPackage : AbstractUePackage
             if (summary.bHasVersioningInfo != 0)
             {
                 var versioningInfo = new FZenPackageVersioningInfo(uassetAr);
+                realm.ZenVersion = versioningInfo.ZenVersion;
                 realm.Summary.FileVersionUE = versioningInfo.PackageVersion;
                 realm.Summary.FileVersionLicenseeUE = (EUnrealEngineObjectLicenseeUEVersion) versioningInfo.LicenseeVersion;
                 realm.Summary.CustomVersionContainer = versioningInfo.CustomVersions;
@@ -238,9 +244,12 @@ public sealed class IoPackage : AbstractUePackage
             realm.Summary.NameCount = realm.NameMap.Length;
             realm.Name = CreateFNameFromMappedName(summary.Name, realm).Text;
             realm.PackageId = FPackageId.FromName(realm.Name);
+            realm.BulkDataLookupTable = [];
 
-            realm.BulkDataMap = [];
-            if (uassetAr.Ver >= EUnrealEngineObjectUE5Version.DATA_RESOURCES || uassetAr.Game == GAME_TheFirstDescendant)
+            var bHasInlineBulkDataSection = (!realm.Summary.bUnversioned && realm.ZenVersion >= EZenPackageVersion.InlineBulkDataSection) || (uassetAr.Game >= GAME_UE6_0 && summary.ImportedPublicExportHashesOffset - uassetAr.Position < sizeof(long));
+            realm.bHasInlineBulkDataSection = bHasInlineBulkDataSection;
+
+            if ((!bHasInlineBulkDataSection && uassetAr.Ver >= EUnrealEngineObjectUE5Version.DATA_RESOURCES) || uassetAr.Game == GAME_TheFirstDescendant)
             {
                 if (uassetAr.Game >= GAME_UE5_4)
                 {
@@ -249,7 +258,7 @@ public sealed class IoPackage : AbstractUePackage
                 }
 
                 var bulkDataMapSize = uassetAr.Read<long>();
-                realm.BulkDataMap = uassetAr.ReadArray<FBulkDataMapEntry>((int) (bulkDataMapSize / FBulkDataMapEntry.Size));
+                realm.BulkDataLookupTable = uassetAr.ReadArray<FZenBulkDataLookupTableEntry>((int) (bulkDataMapSize / FZenBulkDataLookupTableEntry.Size));
             }
 
             // Imported public export hashes
@@ -269,11 +278,43 @@ public sealed class IoPackage : AbstractUePackage
 
             // Export map
             uassetAr.Position = summary.ExportMapOffset;
+            realm.Summary.ExportCount = (cellOffsets.CellImportMapOffset - summary.ExportMapOffset) / FExportMapEntry.Size;
             realm.ExportMap = uasset.ReadArray(realm.Summary.ExportCount, () => new FExportMapEntry(uassetAr));
 
-            // Export bundle entries
+            // Cell Import Map
             uassetAr.Position = cellOffsets.CellImportMapOffset;
-            exportBundleEntries = uassetAr.ReadArray<FExportBundleEntry>(realm.Summary.ExportCount * 2);
+            realm.CellImportMap = uasset.ReadArray<FPackageObjectIndex>((cellOffsets.CellExportMapOffset - cellOffsets.CellImportMapOffset) / FPackageObjectIndex.Size);
+
+            // Cell Export Map
+            uassetAr.Position = cellOffsets.CellExportMapOffset;
+            realm.CellExportMap = uasset.ReadArray<FCellExportMapEntry>((summary.ExportBundleEntriesOffset - cellOffsets.CellExportMapOffset) / FCellExportMapEntry.Size);
+
+            if (bHasInlineBulkDataSection && uasset.Length > summary.HeaderSize)
+            {
+                var lastExportEnd = 0L;
+                void AddExport(long serialOffset, long serialSize)
+                {
+                    if (serialOffset < 0 || serialSize < 0 || serialOffset > uasset.Length - serialSize)
+                        throw new ParserException("Corrupt Zen Header. An export is outside of package data");
+
+                    lastExportEnd = Math.Max(lastExportEnd, serialOffset + serialSize);
+                }
+
+                foreach (var export in realm.ExportMap)
+                    AddExport((long)export.CookedSerialOffset, (long)export.CookedSerialSize);
+
+                foreach (var cellExport in realm.CellExportMap)
+                    AddExport((long)cellExport.CookedSerialOffset, (long)cellExport.CookedSerialSize);
+
+                uasset.Position = AlignUtils.Align(summary.HeaderSize + lastExportEnd, sizeof(long));
+                var bulkDataLookupTableSize = uasset.Read<long>();
+                realm.BulkDataLookupTable = uasset.ReadArray<FZenBulkDataLookupTableEntry>((int) (bulkDataLookupTableSize / FZenBulkDataLookupTableEntry.Size));
+            }
+
+            // Export bundle entries
+            uassetAr.Position = summary.ExportBundleEntriesOffset;
+            var bundleEntryCount = (realm.Summary.ExportCount + realm.CellExportMap.Length) * (int) EExportCommandType.ExportCommandType_Count;
+            exportBundleEntries = uassetAr.ReadArray<FExportBundleEntry>(bundleEntryCount);
 
             (var storeEntry, realm.ImportedPackageIds) = GetStoreEntryAndImportedPackageIds(realm, containerHeader, provider, isOptionalSegment);
             if (uassetAr.Game < GAME_UE5_3)
@@ -341,7 +382,8 @@ public sealed class IoPackage : AbstractUePackage
         if (isOptionalSegment)
         {
             realm.Archive.RealmNameMap = realm.NameMap;
-            realm.Archive.BulkDataMap = realm.BulkDataMap;
+            realm.Archive.BulkDataMap = realm.BulkDataLookupTable;
+            realm.Archive.RealmPackageFlags = realm.Summary.PackageFlags;
         }
 
         // Preload dependencies. Import resolution only needs the referenced
@@ -519,6 +561,9 @@ public sealed class IoPackage : AbstractUePackage
         }
         else foreach (var entry in realm.ExportBundleEntries)
         {
+            if (entry.LocalExportIndex >= realm.ExportMap.Length)
+                continue; // Cell export
+
             ProcessEntry(entry, realm.AllExportDataOffset + (int) realm.ExportMap[entry.LocalExportIndex].CookedSerialOffset, true);
         }
 
@@ -533,7 +578,7 @@ public sealed class IoPackage : AbstractUePackage
             ExportsLazy[realm.ExportBaseIndex + (int) entry.LocalExportIndex] = new Lazy<UObject>(() =>
             {
                 // Create
-                var obj = ConstructObject(ResolveObjectIndex(realm, export.ClassIndex), this, export.ObjectFlags);
+                var obj = ConstructObject(ResolveObjectIndex(realm, export.ClassIndex), this, export.ObjectFlags, uassetAr.Game);
                 obj.Name = CreateFNameFromMappedName(export.ObjectName, realm).Text;
                 obj.Outer = ResolveObjectIndex(realm, export.OuterIndex) as ResolvedExportObject;
                 obj.Outer ??= new ResolvedPackageObject(this);
@@ -820,10 +865,14 @@ public sealed class IoPackage : AbstractUePackage
         public FPackageFileSummary Summary = null!;
         public string Name = string.Empty;
         public FPackageId PackageId;
-        public FNameEntrySerialized[] NameMap = null!;
-        public FPackageObjectIndex[] ImportMap = null!;
+        public EZenPackageVersion ZenVersion;
+        public FNameEntrySerialized[] NameMap = [];
+        public FPackageObjectIndex[] ImportMap = [];
+        public FPackageObjectIndex[] CellImportMap = [];
+        public FCellExportMapEntry[] CellExportMap = [];
         public FExportMapEntry[] ExportMap = null!;
-        public FBulkDataMapEntry[] BulkDataMap = null!;
+        public bool bHasInlineBulkDataSection;
+        public FZenBulkDataLookupTableEntry[] BulkDataLookupTable = null!;
         public ulong[]? ImportedPublicExportHashes;
         public FPackageId[] ImportedPackageIds = [];
         public FExportBundleHeader[]? ExportBundleHeaders;

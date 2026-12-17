@@ -8,6 +8,7 @@ using CUE4Parse.UE4.Assets.Readers;
 using CUE4Parse.UE4.Exceptions;
 using CUE4Parse.UE4.Objects.Engine;
 using CUE4Parse.UE4.Objects.UObject;
+using CUE4Parse.UE4.Versions;
 using Newtonsoft.Json;
 
 namespace CUE4Parse.UE4.Assets;
@@ -51,6 +52,9 @@ public abstract class AbstractUePackage : UObject, IPackage
     /// TODO: make this protected and use <see cref="LoadableObjectExtensions.IsA{T}"/> to type check instead
     /// </summary>
     public UObject ConstructObject(ResolvedObject? struc, IPackage? owner = null, EObjectFlags flags = EObjectFlags.RF_NoFlags)
+        => ConstructObject(struc, owner, flags, owner?.Provider?.Versions.Game ?? Provider?.Versions.Game);
+
+    protected UObject ConstructObject(ResolvedObject? struc, IPackage? owner, EObjectFlags flags, EGame? game)
     {
         UObject? obj = null;
         var mappings = owner?.Mappings;
@@ -63,7 +67,7 @@ public abstract class AbstractUePackage : UObject, IPackage
         for (var depth = 0; current != null && depth < MaxClassChainDepth; depth++)
         {
             var type = ObjectTypeRegistry.Get(current.Name.Text);
-            if (type is null && flags.HasFlag(EObjectFlags.RF_ClassDefaultObject) && IsBlueprintGeneratedClass(current, mappings))
+            if (type is null && flags.HasFlag(EObjectFlags.RF_ClassDefaultObject) && UseBlueprintDefaultObject(current, mappings, game))
             {
                 type = typeof(UObject);
             }
@@ -102,17 +106,18 @@ public abstract class AbstractUePackage : UObject, IPackage
     }
 
     /// <summary>
-    /// Whether the given class would deserialize as a UBlueprintGeneratedClass (or subclass),
+    /// Whether this Blueprint default should use UObject instead of its native parent,
     /// decided from its own class chain without loading it.
     /// </summary>
-    private static bool IsBlueprintGeneratedClass(ResolvedObject cls, TypeMappings? mappings)
+    private static bool UseBlueprintDefaultObject(ResolvedObject cls, TypeMappings? mappings, EGame? game)
     {
         var current = cls.Class;
         for (var depth = 0; current != null && depth < MaxClassChainDepth; depth++)
         {
             if (ObjectTypeRegistry.Get(current.Name.Text) is { } type)
             {
-                return typeof(UBlueprintGeneratedClass).IsAssignableFrom(type);
+                return typeof(UBlueprintGeneratedClass).IsAssignableFrom(type)
+                    && !(game is EGame.GAME_PUBGNewState && typeof(UWidgetBlueprintGeneratedClass).IsAssignableFrom(type));
             }
 
             current = NextInClassChain(current, mappings);
