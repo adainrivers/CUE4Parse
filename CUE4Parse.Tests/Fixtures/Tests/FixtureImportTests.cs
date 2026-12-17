@@ -15,7 +15,8 @@ public class FixtureImportTests
     public async Task ConcurrentReadersSeeTheSameImportedExport()
     {
         using var barrier = new Barrier(2);
-        using var provider = new ConcurrentProvider();
+        // Force independent package instances even if the provider's cache default changes.
+        using var provider = new ConcurrentProvider { PackageCacheSize = 0 };
         provider.Initialize();
         Assert.Equal(1, provider.Mount());
         var package = provider.LoadPackage("CUE4ParseFixtures/Content/Fixtures/Properties/DA_AllProperties.uasset");
