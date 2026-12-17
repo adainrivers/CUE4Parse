@@ -339,7 +339,14 @@ namespace CUE4Parse.UE4.Assets
             if (index.IsImport && -index.Index - 1 < ImportMap.Length)
             {
                 var resolvedImports = LazyInitializer.EnsureInitialized(ref _resolvedImports, () => new ResolvedObject?[ImportMap.Length]);
-                return resolvedImports[-index.Index - 1] ??= ResolveImport(index);
+                ref var slot = ref resolvedImports[-index.Index - 1];
+                var cached = Volatile.Read(ref slot);
+                if (cached != null) return cached;
+
+                // Concurrent loads can produce distinct package instances for the same import.
+                // Return the winner to every reader: ResolvedObject equality includes package identity.
+                var resolved = ResolveImport(index);
+                return Interlocked.CompareExchange(ref slot, resolved, null) ?? resolved;
             }
             if (index.IsExport && index.Index - 1 < ExportMap.Length)
                 return new ResolvedExportObject(index.Index - 1, this);
