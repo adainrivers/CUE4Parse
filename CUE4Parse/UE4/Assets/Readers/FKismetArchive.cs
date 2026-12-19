@@ -267,6 +267,7 @@ public class FKismetArchive : FArchive
     public override T Read<T>()
     {
         var size = Unsafe.SizeOf<T>();
+        CheckReadSize(size);
         var result = Unsafe.ReadUnaligned<T>(ref _data[Position]);
         Position += size;
         Index += size;

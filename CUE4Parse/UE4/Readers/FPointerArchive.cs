@@ -105,6 +105,7 @@ namespace CUE4Parse.UE4.Readers
             unsafe
             {
                 var size = Unsafe.SizeOf<T>();
+                CheckReadSize(size);
                 var result = Unsafe.ReadUnaligned<T>(ref _ptr[Position]);
                 Position += size;
                 return result;
@@ -123,6 +124,7 @@ namespace CUE4Parse.UE4.Readers
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public override unsafe void Serialize(byte* ptr, int length)
         {
+            CheckReadSize(length);
             Unsafe.CopyBlockUnaligned(ref ptr[0], ref _ptr[Position], (uint) length);
             Position += length;
         }
@@ -132,7 +134,7 @@ namespace CUE4Parse.UE4.Readers
         {
             unsafe
             {
-                var size = length * Unsafe.SizeOf<T>();
+                var size = CheckArrayReadSize<T>(length);
                 var result = new T[length];
                 if (length > 0) Unsafe.CopyBlockUnaligned(ref Unsafe.As<T, byte>(ref result[0]), ref _ptr[Position], (uint) size);
                 Position += size;
@@ -146,7 +148,7 @@ namespace CUE4Parse.UE4.Readers
             if (array.Length == 0) return;
             unsafe
             {
-                var size = array.Length * Unsafe.SizeOf<T>();
+                var size = CheckArrayReadSize<T>(array.Length);
                 Unsafe.CopyBlockUnaligned(ref Unsafe.As<T, byte>(ref array[0]), ref _ptr[Position], (uint) size);
                 Position += size;
             }

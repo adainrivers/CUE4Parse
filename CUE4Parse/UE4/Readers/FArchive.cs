@@ -91,6 +91,7 @@ namespace CUE4Parse.UE4.Readers
         public virtual unsafe void Serialize(byte* ptr, int length)
         {
             var bytes = ReadBytes(length);
+            if (length == 0) return;
             Unsafe.CopyBlockUnaligned(ref ptr[0], ref bytes[0], (uint) length);
         }
 
@@ -115,9 +116,7 @@ namespace CUE4Parse.UE4.Readers
 
         public virtual T[] ReadArray<T>(int length)
         {
-            var size = Unsafe.SizeOf<T>();
-            var readLength = size * length;
-            CheckReadSize(readLength);
+            var readLength = CheckArrayReadSize<T>(length);
 
             var buffer = ReadBytes(readLength);
             var result = new T[length];
@@ -128,9 +127,7 @@ namespace CUE4Parse.UE4.Readers
         public virtual void ReadArray<T>(T[] array)
         {
             if (array.Length == 0) return;
-            var size = Unsafe.SizeOf<T>();
-            var readLength = size * array.Length;
-            CheckReadSize(readLength);
+            var readLength = CheckArrayReadSize<T>(array.Length);
 
             var buffer = ReadBytes(readLength);
             Unsafe.CopyBlockUnaligned(ref Unsafe.As<T, byte>(ref array[0]), ref buffer[0], (uint)(readLength));
@@ -485,28 +482,41 @@ namespace CUE4Parse.UE4.Readers
             if (length <= 0)
                 return string.Empty;
 
+            // Check before stackalloc: a corrupt count must not allocate or copy past the archive.
+            CheckReadSize(length);
             unsafe
             {
-                var ansiBytes = stackalloc byte[length];
-                Serialize(ansiBytes, length);
-                return new string((sbyte*) ansiBytes, 0, length);
+                var ansiBytes = length <= 1024 ? stackalloc byte[length] : new byte[length];
+                fixed (byte* ansiBytesPtr = ansiBytes)
+                {
+                    Serialize(ansiBytesPtr, length);
+                    return new string((sbyte*) ansiBytesPtr, 0, length);
+                }
             }
+        }
+
+        /// <summary>
+        /// Byte size of a serialized FString with length prefix <paramref name="length"/>
+        /// (&gt; 0 ANSI chars, &lt; 0 UCS-2 chars, both including the terminator). Throws when the
+        /// string does not fit in the bytes left in this archive, before anything is allocated or copied.
+        /// </summary>
+        private long CheckFStringByteLength(int length)
+        {
+            if (length == int.MinValue)
+                throw new ParserException(this, $"Invalid FString length '{length}'");
+
+            var byteLength = length >= 0 ? length : -(long) length * sizeof(ushort);
+            var position = Position;
+            if (position < 0 || byteLength > Length - position)
+                throw new ParserException(this, $"Invalid FString length '{length}' ({byteLength} bytes, {Length - position} left)");
+            return byteLength;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void SkipFString()
         {
             var length = Read<int>();
-            if (length == int.MinValue)
-                throw new ArgumentOutOfRangeException(nameof(length), "Archive is corrupted");
-
-            var strlength = length >= 0 ? length : -length * sizeof(ushort);
-            if (strlength > Length - Position)
-            {
-                throw new ParserException($"Invalid FString length '{length}'");
-            }
-
-            Position += strlength;
+            Position += CheckFStringByteLength(length);
         }
 
         public virtual ReadOnlySpan<byte> ReadSpan(int length)
@@ -523,13 +533,8 @@ namespace CUE4Parse.UE4.Readers
             // > 0 for ANSICHAR, < 0 for UCS2CHAR serialization
             var length = Read<int>();
 
-            if (length == int.MinValue)
-                throw new ArgumentOutOfRangeException(nameof(length), "Archive is corrupted");
-
-            if (Math.Abs(length) > Length - Position)
-            {
-                throw new ParserException($"Invalid FString length '{length}'");
-            }
+            // Wide strings need 2 bytes per char: check the byte size, not the char count.
+            CheckFStringByteLength(length);
 
             // if (length is < -512000 or > 512000)
             //     throw new ParserException($"Invalid FString length '{length}'");
@@ -767,6 +772,23 @@ namespace CUE4Parse.UE4.Readers
             value = ((value << 8) & 0xFF00FF00FF00FF00UL) | ((value >> 8) & 0x00FF00FF00FF00FFUL);
             value = ((value << 16) & 0xFFFF0000FFFF0000UL) | ((value >> 16) & 0x0000FFFF0000FFFFUL);
             return (value << 32) | (value >> 32);
+        }
+
+        /// <summary>
+        /// Byte size of <paramref name="count"/> elements of <typeparamref name="T"/>, checked in 64-bit
+        /// against the bytes left, so a corrupt count can neither wrap the size nor allocate a huge array.
+        /// </summary>
+        public int CheckArrayReadSize<T>(int count)
+        {
+            if (count < 0)
+                throw new VersionException(this, "Array element count is smaller than zero.");
+            var size = (long) count * Unsafe.SizeOf<T>();
+            var position = Position;
+            if (position < 0)
+                throw new VersionException(this, "Archive position is smaller than zero.");
+            if (size > Length - position)
+                throw new VersionException(this, $"Array of {count} elements ({size} bytes) is bigger than remaining archive length.");
+            return (int) size;
         }
 
         public void CheckReadSize(int length)
