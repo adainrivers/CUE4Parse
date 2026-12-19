@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using CUE4Parse.UE4.Exceptions;
 using CUE4Parse.UE4.Versions;
 
 namespace CUE4Parse.UE4.Readers
@@ -17,22 +18,27 @@ namespace CUE4Parse.UE4.Readers
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public override int Read(byte[] buffer, int offset, int count)
         {
+            if (count <= 0)
+                return 0;
+            var position = Position;
+            if (position < 0)
+                throw new VersionException(this, "Archive position is smaller than zero.");
+            var remaining = Length - position;
+            if (remaining <= 0)
+                return 0;
+            var n = (int) Math.Min(remaining, count);
+
             unsafe
             {
-                int n = (int) (Length - Position);
-                if (n > count) n = count;
-                if (n <= 0)
-                    return 0;
-
                 if (n <= 8)
                 {
                     int byteCount = n;
                     while (--byteCount >= 0)
-                        buffer[offset + byteCount] = _ptr[Position + byteCount];
+                        buffer[offset + byteCount] = _ptr[position + byteCount];
                 }
                 else
-                    Unsafe.CopyBlockUnaligned(ref buffer[offset], ref _ptr[Position], (uint) n);
-                Position += n;
+                    Unsafe.CopyBlockUnaligned(ref buffer[offset], ref _ptr[position], (uint) n);
+                Position = position + n;
 
                 return n;
             }
@@ -40,13 +46,17 @@ namespace CUE4Parse.UE4.Readers
 
         public override int ReadAt(long position, byte[] buffer, int offset, int count)
         {
+            if (count <= 0)
+                return 0;
+            if (position < 0)
+                throw new VersionException(this, "Archive position is smaller than zero.");
+            var remaining = Length - position;
+            if (remaining <= 0)
+                return 0;
+            var n = (int) Math.Min(remaining, count);
+
             unsafe
             {
-                int n = (int) (Length - position);
-                if (n > count) n = count;
-                if (n <= 0)
-                    return 0;
-
                 if (n <= 8)
                 {
                     int byteCount = n;
@@ -62,24 +72,7 @@ namespace CUE4Parse.UE4.Readers
 
         public override Task<int> ReadAtAsync(long position, byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
-            unsafe
-            {
-                int n = (int) (Length - position);
-                if (n > count) n = count;
-                if (n <= 0)
-                    return Task.FromResult(0);
-
-                if (n <= 8)
-                {
-                    int byteCount = n;
-                    while (--byteCount >= 0)
-                        buffer[offset + byteCount] = _ptr[position + byteCount];
-                }
-                else
-                    Unsafe.CopyBlockUnaligned(ref buffer[offset], ref _ptr[position], (uint) n);
-
-                return Task.FromResult(n);
-            }
+            return Task.FromResult(ReadAt(position, buffer, offset, count));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -125,6 +118,7 @@ namespace CUE4Parse.UE4.Readers
         public override unsafe void Serialize(byte* ptr, int length)
         {
             CheckReadSize(length);
+            if (length == 0) return;
             Unsafe.CopyBlockUnaligned(ref ptr[0], ref _ptr[Position], (uint) length);
             Position += length;
         }

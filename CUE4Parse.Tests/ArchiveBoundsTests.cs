@@ -76,4 +76,97 @@ public class ArchiveBoundsTests
         Assert.ThrowsAny<ParserException>(() => archive.ReadString());
         Assert.Equal(1, archive.Position);
     }
+
+    [Fact]
+    public void LargeArchiveRejectsInt32OverflowInFStringAndArray()
+    {
+        using var archive = new PrefixOnlyLargeArchive(BitConverter.GetBytes(-0x40000000), 5L * 1024 * 1024 * 1024);
+        Assert.ThrowsAny<ParserException>(() => archive.ReadFString());
+        Assert.Equal(4, archive.Position);
+
+        archive.Position = 0;
+        Assert.ThrowsAny<ParserException>(() => archive.SkipFString());
+        Assert.Equal(4, archive.Position);
+
+        // 2 GiB (negative as int32) and >4 GiB (wraps to 8 as int32).
+        Assert.ThrowsAny<ParserException>(() => archive.CheckArrayReadSize<int>(0x20000000));
+        Assert.ThrowsAny<ParserException>(() => archive.CheckArrayReadSize<long>(0x20000001));
+    }
+
+    [Fact]
+    public unsafe void PointerArchiveGuardsNegativePositionAndOverruns()
+    {
+        var backing = new byte[16];
+        fixed (byte* basePtr = &backing[4])
+        {
+            using var archive = new FPointerArchive("ptr", basePtr, 8);
+            var buf = new byte[4];
+
+            archive.Position = -1;
+            Assert.ThrowsAny<ParserException>(() => archive.Read(buf, 0, 4));
+            Assert.ThrowsAny<ParserException>(() => archive.ReadAt(-1, buf, 0, 4));
+            Assert.ThrowsAny<ParserException>(() => archive.ReadAtAsync(-1, buf, 0, 4, default).GetAwaiter().GetResult());
+            Assert.ThrowsAny<ParserException>(() => archive.Read<int>());
+            Assert.ThrowsAny<ParserException>(() => archive.Serialize(null, 1));
+            Assert.ThrowsAny<ParserException>(() => archive.ReadArray<int>(1));
+
+            archive.Position = 0;
+            Assert.ThrowsAny<ParserException>(() => archive.ReadArray<int>(0x40000001));
+            Assert.ThrowsAny<ParserException>(() => archive.ReadArray<int>(3));
+            Assert.ThrowsAny<ParserException>(() => archive.ReadArray(new int[3]));
+            Assert.Equal(0, archive.Position);
+            archive.Serialize(null, 0);
+            Assert.Equal(0, archive.Position);
+            Assert.Equal(2, archive.ReadArray<int>(2).Length);
+            Assert.Equal(8, archive.Position);
+        }
+    }
+
+    [Fact]
+    public void BigEndianArchiveRejectsWrappedArrayCount()
+    {
+        using var archive = new FArchiveBigEndian(new FByteArchive("be", new byte[12], 8));
+        Assert.ThrowsAny<ParserException>(() => archive.ReadArray<int>(0x40000001));
+        Assert.ThrowsAny<ParserException>(() => archive.ReadArray<int>(3));
+        Assert.Equal(0, archive.Position);
+        Assert.Equal(2, archive.ReadArray<int>(2).Length);
+        Assert.Equal(8, archive.Position);
+    }
+
+    private sealed class PrefixOnlyLargeArchive(byte[] prefix, long virtualLength) : FArchive
+    {
+        public override bool CanSeek => true;
+        public override long Length => virtualLength;
+        public override long Position { get; set; }
+        public override string Name => "large-prefix";
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (Position < 0 || Position + count > prefix.Length)
+                throw new InvalidOperationException($"Unexpected read past prefix at {Position} for {count} bytes");
+            Buffer.BlockCopy(prefix, (int) Position, buffer, offset, count);
+            Position += count;
+            return count;
+        }
+
+        public override byte[] ReadBytes(int length)
+        {
+            if (Position < 0 || Position + length > prefix.Length)
+                throw new InvalidOperationException($"Unexpected ReadBytes past prefix at {Position} for {length} bytes");
+            return base.ReadBytes(length);
+        }
+
+        public override unsafe void Serialize(byte* ptr, int length) =>
+            throw new InvalidOperationException($"Unexpected Serialize past prefix at {Position} for {length} bytes");
+
+        public override long Seek(long offset, SeekOrigin origin) => Position = origin switch
+        {
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => Position + offset,
+            SeekOrigin.End => Length + offset,
+            _ => throw new ArgumentOutOfRangeException(nameof(origin))
+        };
+
+        public override object Clone() => new PrefixOnlyLargeArchive(prefix, virtualLength) { Position = Position };
+    }
 }

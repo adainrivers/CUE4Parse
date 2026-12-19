@@ -64,9 +64,8 @@ public class FArchiveBigEndian : FArchive
 
     public sealed override T[] ReadArray<T>(int length)
     {
+        var readLength = CheckArrayReadSize<T>(length);
         var size = Unsafe.SizeOf<T>();
-        var readLength = size * length;
-        CheckReadSize(readLength);
 
         if (PrimitiveTypes.TryGetValue(typeof(T), out _))
         {

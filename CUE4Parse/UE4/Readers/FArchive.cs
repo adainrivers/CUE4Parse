@@ -507,7 +507,7 @@ namespace CUE4Parse.UE4.Readers
 
             var byteLength = length >= 0 ? length : -(long) length * sizeof(ushort);
             var position = Position;
-            if (position < 0 || byteLength > Length - position)
+            if (position < 0 || byteLength > int.MaxValue || byteLength > Length - position)
                 throw new ParserException(this, $"Invalid FString length '{length}' ({byteLength} bytes, {Length - position} left)");
             return byteLength;
         }
@@ -534,7 +534,7 @@ namespace CUE4Parse.UE4.Readers
             var length = Read<int>();
 
             // Wide strings need 2 bytes per char: check the byte size, not the char count.
-            CheckFStringByteLength(length);
+            var byteLength = CheckFStringByteLength(length);
 
             // if (length is < -512000 or > 512000)
             //     throw new ParserException($"Invalid FString length '{length}'");
@@ -550,7 +550,7 @@ namespace CUE4Parse.UE4.Readers
                 unsafe
                 {
                     length = -length;
-                    var ucs2Length = length * sizeof(ushort);
+                    var ucs2Length = (int) byteLength;
                     var ucs2Bytes = ucs2Length <= 1024 ? stackalloc byte[ucs2Length] : new byte[ucs2Length];
                     fixed (byte* ucs2BytesPtr = ucs2Bytes)
                     {
@@ -786,7 +786,7 @@ namespace CUE4Parse.UE4.Readers
             var position = Position;
             if (position < 0)
                 throw new VersionException(this, "Archive position is smaller than zero.");
-            if (size > Length - position)
+            if (size > int.MaxValue || size > Length - position)
                 throw new VersionException(this, $"Array of {count} elements ({size} bytes) is bigger than remaining archive length.");
             return (int) size;
         }
