@@ -16,6 +16,8 @@ namespace CUE4Parse.UE4.Readers
 
         public FByteArchive(string name, byte[] data, long length, VersionContainer? versions = null) : base(versions)
         {
+            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(length, data.Length);
             _data = data;
             Name = name;
             Length = length;
@@ -87,6 +89,7 @@ namespace CUE4Parse.UE4.Readers
         public override T Read<T>()
         {
             var size = Unsafe.SizeOf<T>();
+            CheckReadSize(size);
             var result = Unsafe.ReadUnaligned<T>(ref _data[Position]);
             Position += size;
             return result;
@@ -103,6 +106,10 @@ namespace CUE4Parse.UE4.Readers
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public override unsafe void Serialize(byte* ptr, int length)
         {
+            // Unsafe copies skip array bounds checks: a corrupt length would read past Length
+            // (and past the backing array when Length == _data.Length, an access violation).
+            CheckReadSize(length);
+            if (length == 0) return;
             Unsafe.CopyBlockUnaligned(ref ptr[0], ref _data[Position], (uint) length);
             Position += length;
         }
@@ -110,8 +117,7 @@ namespace CUE4Parse.UE4.Readers
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public override T[] ReadArray<T>(int length)
         {
-            var size = length * Unsafe.SizeOf<T>();
-            CheckReadSize(size);
+            var size = CheckArrayReadSize<T>(length);
             var result = new T[length];
             if (length > 0) Unsafe.CopyBlockUnaligned(ref Unsafe.As<T, byte>(ref result[0]), ref _data[Position], (uint) size);
             Position += size;
@@ -122,8 +128,7 @@ namespace CUE4Parse.UE4.Readers
         public override void ReadArray<T>(T[] array)
         {
             if (array.Length == 0) return;
-            var size = array.Length * Unsafe.SizeOf<T>();
-            CheckReadSize(size);
+            var size = CheckArrayReadSize<T>(array.Length);
             Unsafe.CopyBlockUnaligned(ref Unsafe.As<T, byte>(ref array[0]), ref _data[Position], (uint) size);
             Position += size;
         }
