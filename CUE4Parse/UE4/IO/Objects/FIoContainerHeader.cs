@@ -137,7 +137,11 @@ namespace CUE4Parse.UE4.IO.Objects
             }
 
             if (Ar.Game is GAME_SilverPalace)
-                Ar.Position += 8;
+            {
+                // int32 (always 1), then package ids: none in base containers, the changed ones in patches (_N_P).
+                Ar.Position += sizeof(int);
+                Ar.ReadArray<FPackageId>();
+            }
 
             if (Version == EIoContainerHeaderVersion.SoftPackageReferences)
             {
