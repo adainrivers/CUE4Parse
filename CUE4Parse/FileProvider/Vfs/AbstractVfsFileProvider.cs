@@ -460,8 +460,8 @@ namespace CUE4Parse.FileProvider.Vfs
 
         /// <summary>
         /// When enabled, IoPackage import resolution loads referenced packages
-        /// HEADER-ONLY (summary + name map + export map, no export lazies, buffer
-        /// not retained) through an unbounded per-provider cache. Import name/path
+        /// HEADER-ONLY (summary + name map + export map and lazy upgrade stubs)
+        /// through a bounded per-provider cache. Import name/path
         /// resolution only needs headers; actual export-object access on a
         /// header-only package transparently upgrades to a full load. Massive win
         /// for world-partition-heavy games where thousands of generated cells each
@@ -470,9 +470,9 @@ namespace CUE4Parse.FileProvider.Vfs
         public bool UseHeaderOnlyImportResolution
         {
             get => _headerCache != null;
-            set => _headerCache = value ? new ConcurrentDictionary<FPackageId, IoPackage?>() : null;
+            set => _headerCache = value ? new PackageHeaderCache() : null;
         }
-        private ConcurrentDictionary<FPackageId, IoPackage?>? _headerCache;
+        private PackageHeaderCache? _headerCache;
 
         /// <summary>Load (or fetch from the header cache) a header-only IoPackage for import resolution. Failures are cached as null.</summary>
         public bool TryLoadPackageHeader(FPackageId id, out IoPackage? package)
@@ -507,7 +507,7 @@ namespace CUE4Parse.FileProvider.Vfs
                 }
             }
 
-            cache[id] = package;
+            package = cache.Store(id, package);
             return package != null;
         }
 

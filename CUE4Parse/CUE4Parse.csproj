@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CUE4Parse.Tests" />
     <PackageReference Include="Berrysoft.XXTea" />
     <PackageReference Include="Blake3" />
     <PackageReference Include="BouncyCastle.Cryptography" />
