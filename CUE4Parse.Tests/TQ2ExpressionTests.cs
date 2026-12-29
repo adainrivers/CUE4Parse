@@ -19,4 +19,23 @@ public class TQ2ExpressionTests
         Assert.Equal(1f, Assert.IsType<float>(next.Value));
         Assert.Equal(ar.Length, ar.Position);
     }
+
+    [Theory]
+    [InlineData(new byte[] { 0, 0, 0, 0, 0, 0x2A }, 5, false)]
+    [InlineData(new byte[] { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0x2A }, 9, true)]
+    public void AppearanceHandleConsumesFlagAndItsReferences(byte[] bytes, int consumed, bool instanced)
+    {
+        using var ar = new FAssetArchive(new FByteArchive("handle", bytes), null);
+        var handle = new FGrimAppearanceHandle(ar);
+        Assert.Equal(consumed, ar.Position);
+        Assert.Equal(instanced, handle.pAppearance is null);
+        Assert.Equal(instanced, handle.pInstancedArchetype is not null && handle.pInstancedAppearance is not null);
+    }
+
+    [Fact]
+    public void AppearanceHandleRejectsUnknownFlag()
+    {
+        using var ar = new FAssetArchive(new FByteArchive("handle", new byte[] { 2, 0, 0, 0, 0 }), null);
+        Assert.Throws<CUE4Parse.UE4.Exceptions.ParserException>(() => new FGrimAppearanceHandle(ar));
+    }
 }

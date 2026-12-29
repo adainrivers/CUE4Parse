@@ -19,6 +19,7 @@ public static class TQ2Structs
                 "GrimAbilitySummonDataPtr" or "GrimAbilitySummonInitializationDataPtr" or
                 "JsonDataAssetPath" or "JsonDataAssetPtr" => new FSoftObjectPath(Ar),
             "GrimDialogueVariableValue" => new FGrimDialogueVariableValue(Ar),
+            "GrimAppearanceHandle" => type == ReadType.ZERO ? new FGrimAppearanceHandle() : new FGrimAppearanceHandle(Ar),
             "GrimArchetypeDeformationExpressionVector" => new FGrimUnrealExpression(Ar, structName, false, ETQ2ConstantType.Vector),
             "GrimArchetypeCategoryExpression" => new FGrimUnrealExpression(Ar, structName, false, ETQ2ConstantType.Name),
             "GrimItemValue" or "GrimDynamicsFormula" or "GrimAbilityDynamicsFormula" or
@@ -255,5 +256,30 @@ public class FGrimInstancedObjectPtr : IUStruct
         }
 
         Ar.Position += 4; // zero
+    }
+}
+
+// Native serializer 0x1451AFA90 (Steam 26953643): one flag byte, then either the shared
+// appearance reference or the instanced archetype and appearance references.
+public class FGrimAppearanceHandle : IUStruct
+{
+    public FPackageIndex? pAppearance;
+    public FPackageIndex? pInstancedArchetype;
+    public FPackageIndex? pInstancedAppearance;
+
+    public FGrimAppearanceHandle() { }
+
+    public FGrimAppearanceHandle(FAssetArchive Ar)
+    {
+        var instanced = Ar.Read<byte>();
+        if (instanced > 1) throw new ParserException(Ar, $"Invalid GrimAppearanceHandle flag {instanced}");
+        if (instanced == 0)
+        {
+            pAppearance = new FPackageIndex(Ar);
+            return;
+        }
+
+        pInstancedArchetype = new FPackageIndex(Ar);
+        pInstancedAppearance = new FPackageIndex(Ar);
     }
 }
