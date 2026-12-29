@@ -16,11 +16,13 @@ public static class TQ2Structs
         return structName switch
         {
             "GrimItemDescriptionPtr" or "GrimAbilityProjectileParametersPtr" or "SoftJsonDataAssetPtr" or
-                "GrimAbilitySummonDataPtr" or "JsonDataAssetPath" or "JsonDataAssetPtr" => new FSoftObjectPath(Ar),
+                "GrimAbilitySummonDataPtr" or "GrimAbilitySummonInitializationDataPtr" or
+                "JsonDataAssetPath" or "JsonDataAssetPtr" => new FSoftObjectPath(Ar),
             "GrimDialogueVariableValue" => new FGrimDialogueVariableValue(Ar),
             "GrimArchetypeDeformationExpressionVector" => new FGrimUnrealExpression(Ar, structName, false, ETQ2ConstantType.Vector),
             "GrimArchetypeCategoryExpression" => new FGrimUnrealExpression(Ar, structName, false, ETQ2ConstantType.Name),
-            "GrimItemValue" or "GrimDynamicsFormula" or "GrimAbilityDynamicsFormula" => new FGrimUnrealExpression(Ar, structName, true, ETQ2ConstantType.Float),
+            "GrimItemValue" or "GrimDynamicsFormula" or "GrimAbilityDynamicsFormula" or
+                "TQ2ItemCraftingCostFormula" => new FGrimUnrealExpression(Ar, structName, true, ETQ2ConstantType.Float),
             "GrimArchetypeMaterialExpressionFloat" or "GrimArchetypeDeformationExpressionFloat" => new FGrimUnrealExpression(Ar, structName, false, ETQ2ConstantType.Float),
             _ when structName.StartsWith("GrimDialogue") && structName.EndsWith("Ref") => new FArticyId(Ar),
             _ when structName.StartsWith("TQ2") && structName.EndsWith("Ptr") => new FSoftObjectPath(Ar),
@@ -155,9 +157,9 @@ public class FTQ2OperationExpression : FTQ2Expression
     public FTQ2OperationExpression(FAssetArchive Ar)
     {
         // goes from right to left, so AdditionalOperands -> RightHandOperandCount -> LeftHandOperandCount
-        LeftHandOperandCount = Ar.Read<int>();
-        AdditionalOperandCount = Ar.Read<int>();
-        RightHandOperandCount = Ar.Read<int>();
+        LeftHandOperandCount = Ar.Read<byte>();
+        AdditionalOperandCount = Ar.Read<byte>();
+        RightHandOperandCount = Ar.Read<byte>();
         Token = Ar.ReadFString();
     }
 }
