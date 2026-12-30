@@ -2,6 +2,16 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
+  <!-- ImageSharp 3.2+ fixes the 3.1.12 advisories but fails Release builds without a Six Labors license
+       (free Community keys: https://licensing.sixlabors.com). Never commit one: put it in
+       <user profile>/.sixlabors/sixlabors.lic, or set SixLaborsLicenseKey / SixLaborsLicenseFile.
+       Without a license the build stays on 3.1.12 and keeps its NU1902/NU1903 warnings. -->
+  <PropertyGroup>
+    <_SixLaborsUserLicense>$([System.IO.Path]::Combine($([System.Environment]::GetFolderPath(SpecialFolder.UserProfile)), '.sixlabors', 'sixlabors.lic'))</_SixLaborsUserLicense>
+    <SixLaborsLicenseFile Condition="'$(SixLaborsLicenseKey)' == '' and '$(SixLaborsLicenseFile)' == '' and Exists('$(_SixLaborsUserLicense)')">$(_SixLaborsUserLicense)</SixLaborsLicenseFile>
+    <ImageSharpVersion>[3.1.12]</ImageSharpVersion>
+    <ImageSharpVersion Condition="'$(SixLaborsLicenseKey)' != '' or '$(SixLaborsLicenseFile)' != ''">[3.2.1]</ImageSharpVersion>
+  </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="AssetRipper.TextureDecoder" Version="2.6.2" />
     <PackageVersion Include="Berrysoft.XXTea" Version="4.0.9" />
@@ -22,7 +32,7 @@
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageVersion Include="SharpGLTF.Core" Version="1.0.6" />
     <PackageVersion Include="SharpGLTF.Toolkit" Version="1.0.6" />
-    <PackageVersion Include="SixLabors.ImageSharp" Version="[3.1.12]" />
+    <PackageVersion Include="SixLabors.ImageSharp" Version="$(ImageSharpVersion)" />
     <PackageVersion Include="SkiaSharp" Version="[2.88.9]" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="[2.88.9]" />
     <PackageVersion Include="SubstreamSharp" Version="1.0.3" />
